@@ -20,9 +20,27 @@ namespace ShoppingSystem.Controllers
         }
 
         // GET: Customers
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string sortOrder, string searchString)
         {
-            return View(await _context.Customers.ToListAsync());
+            ViewData["LNameSort"] = sortOrder == "lname_asc" ? "lname_desc" : "lname_asc";
+            ViewData["AddressSort"] = sortOrder == "address_asc" ? "address_desc" : "address_asc";
+            ViewData["CurrentFilter"] = searchString;
+
+            var customers = from c in _context.Customers select c;
+
+            if (!string.IsNullOrEmpty(searchString))
+                customers = customers.Where(c => c.LName.Contains(searchString) || c.FName.Contains(searchString));
+
+            customers = sortOrder switch
+            {
+                "lname_asc" => customers.OrderBy(c => c.LName),
+                "lname_desc" => customers.OrderByDescending(c => c.LName),
+                "address_asc" => customers.OrderBy(c => c.Address),
+                "address_desc" => customers.OrderByDescending(c => c.Address),
+                _ => customers.OrderBy(c => c.Id)
+            };
+
+            return View(await customers.AsNoTracking().ToListAsync());
         }
 
         // GET: Customers/Details/5
