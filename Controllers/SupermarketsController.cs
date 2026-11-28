@@ -20,9 +20,11 @@ namespace ShoppingSystem.Controllers
         }
 
         // GET: Supermarkets
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int? pageNumber)
         {
-            return View(await _context.Supermarkets.ToListAsync());
+            var supermarkets = _context.Supermarkets.OrderBy(s => s.Name).AsNoTracking();
+            int pageSize = 3;
+            return View(await PaginatedList<Supermarket>.CreateAsync(supermarkets, pageNumber ?? 1, pageSize));
         }
 
         // GET: Supermarkets/Details/5
