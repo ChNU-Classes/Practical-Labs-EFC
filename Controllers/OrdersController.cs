@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
@@ -19,14 +15,30 @@ namespace ShoppingSystem.Controllers
             _context = context;
         }
 
-        // GET: Orders
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int? id)
         {
-            var shoppingContext = _context.Orders.Include(o => o.Customer).Include(o => o.Supermarket);
-            return View(await shoppingContext.ToListAsync());
+            var orders = await _context.Orders
+                .Include(o => o.Customer)
+                .Include(o => o.Supermarket)
+                .OrderByDescending(o => o.OrderDate)
+                .AsNoTracking()
+                .ToListAsync();
+
+            Order selected = null;
+            if (id != null)
+            {
+                selected = await _context.Orders
+                    .Include(o => o.Customer)
+                    .Include(o => o.Supermarket)
+                    .Include(o => o.OrderDetails)
+                    .ThenInclude(d => d.Product)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(o => o.Id == id);
+            }
+
+            return View(new OrdersIndexViewModel { Orders = orders, SelectedOrder = selected });
         }
 
-        // GET: Orders/Details/5
         public async Task<IActionResult> Details(int? id)
         {
             if (id == null)
@@ -46,17 +58,13 @@ namespace ShoppingSystem.Controllers
             return View(order);
         }
 
-        // GET: Orders/Create
         public IActionResult Create()
         {
-            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "Id");
-            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Id");
+            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "FullName");
+            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Name");
             return View();
         }
 
-        // POST: Orders/Create
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create([Bind("Id,CustomerId,SupermarketId,OrderDate")] Order order)
@@ -65,14 +73,13 @@ namespace ShoppingSystem.Controllers
             {
                 _context.Add(order);
                 await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction(nameof(Index), new { id = order.Id });
             }
-            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "Id", order.CustomerId);
-            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Id", order.SupermarketId);
+            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "FullName", order.CustomerId);
+            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Name", order.SupermarketId);
             return View(order);
         }
 
-        // GET: Orders/Edit/5
         public async Task<IActionResult> Edit(int? id)
         {
             if (id == null)
@@ -85,14 +92,11 @@ namespace ShoppingSystem.Controllers
             {
                 return NotFound();
             }
-            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "Id", order.CustomerId);
-            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Id", order.SupermarketId);
+            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "FullName", order.CustomerId);
+            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Name", order.SupermarketId);
             return View(order);
         }
 
-        // POST: Orders/Edit/5
-        // To protect from overposting attacks, enable the specific properties you want to bind to.
-        // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, [Bind("Id,CustomerId,SupermarketId,OrderDate")] Order order)
@@ -120,14 +124,13 @@ namespace ShoppingSystem.Controllers
                         throw;
                     }
                 }
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction(nameof(Index), new { id = order.Id });
             }
-            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "Id", order.CustomerId);
-            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Id", order.SupermarketId);
+            ViewData["CustomerId"] = new SelectList(_context.Customers, "Id", "FullName", order.CustomerId);
+            ViewData["SupermarketId"] = new SelectList(_context.Supermarkets, "Id", "Name", order.SupermarketId);
             return View(order);
         }
 
-        // GET: Orders/Delete/5
         public async Task<IActionResult> Delete(int? id)
         {
             if (id == null)
@@ -147,14 +150,16 @@ namespace ShoppingSystem.Controllers
             return View(order);
         }
 
-        // POST: Orders/Delete/5
         [HttpPost, ActionName("Delete")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var order = await _context.Orders.FindAsync(id);
+            var order = await _context.Orders
+                .Include(o => o.OrderDetails)
+                .FirstOrDefaultAsync(o => o.Id == id);
             if (order != null)
             {
+                _context.OrderDetails.RemoveRange(order.OrderDetails);
                 _context.Orders.Remove(order);
             }
 
